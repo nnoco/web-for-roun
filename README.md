@@ -31,7 +31,7 @@ pnpm build
 ## 배포 기준
 
 - 라우팅은 GitHub Pages 대응을 위해 `HashRouter`를 사용합니다.
-- Vite `base` 경로는 기본적으로 `/interactive-learning-web/` 이고, CI에서는 저장소 이름 기준으로 `VITE_BASE_PATH`를 주입합니다.
+- Vite `base` 경로는 기본적으로 `/web-for-roun/` 이고, CI에서는 저장소 이름 기준으로 `VITE_BASE_PATH`를 주입합니다.
 - GitHub Pages 배포 workflow는 `main` 브랜치 푸시 시 동작합니다.
 
 ## 문서
@@ -46,4 +46,4 @@ pnpm build
 - 레슨 콘텐츠 확장
 - 실습 탭 chunk 최적화 추가
 - Playwright E2E 도입
-- Git 초기화 및 실제 GitHub 원격 연결 후 Pages 배포
+- 실제 GitHub Pages 환경에서 배포 결과 확인
