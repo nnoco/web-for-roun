@@ -1,8 +1,8 @@
 import { lazy, Suspense, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getAllLessons, getLessonById } from '../../entities/lesson/lib/lessonRepository'
-import { lessonCategoryLabels } from '../../entities/lesson/model/lesson'
-import type { LessonCategory } from '../../entities/lesson/model/lesson'
+import { lessonDomainLabels, lessonTrackLabels } from '../../entities/lesson/model/lesson'
+import type { Lesson } from '../../entities/lesson/model/lesson'
 import type { PracticeSeed } from '../../shared/lib/playground'
 import { loadFromStorage, saveToStorage } from '../../shared/lib/storage'
 import { LessonExplanationPanel } from '../../widgets/lesson-explanation/LessonExplanationPanel'
@@ -37,6 +37,7 @@ export function LessonBrowserPage() {
   const selectedLessonIndex = lessons.findIndex((lesson) => lesson.id === selectedLesson.id)
   const previousLesson = selectedLessonIndex > 0 ? lessons[selectedLessonIndex - 1] : undefined
   const nextLesson = selectedLessonIndex >= 0 && selectedLessonIndex < lessons.length - 1 ? lessons[selectedLessonIndex + 1] : undefined
+  const relatedLessons = resolveRelatedLessons(selectedLesson)
 
   const filteredLessons = lessons.filter((lesson) => {
     const normalizedSearchTerm = searchTerm.trim().toLowerCase()
@@ -45,10 +46,10 @@ export function LessonBrowserPage() {
       return true
     }
 
-    return `${lesson.title} ${lesson.summary}`.toLowerCase().includes(normalizedSearchTerm)
+    return `${lesson.title} ${lesson.summary} ${lesson.group.label}`.toLowerCase().includes(normalizedSearchTerm)
   })
 
-  const groupedLessons = groupLessonsByCategory(filteredLessons)
+  const lessonCollections = groupLessonsForSidebar(filteredLessons)
 
   function updateSearchParams(nextLessonId: string, nextTab: LessonTabId) {
     const nextParams = new URLSearchParams(searchParams)
@@ -98,7 +99,7 @@ export function LessonBrowserPage() {
       <LessonLayout
         sidebar={
           <LessonSidebar
-            lessonGroups={groupedLessons}
+            lessonCollections={lessonCollections}
             searchTerm={searchTerm}
             selectedLessonId={selectedLesson.id}
             visitedLessonIds={visitedLessonIds}
@@ -120,7 +121,7 @@ export function LessonBrowserPage() {
             <LessonTabs activeTab={activeTab} onChange={changeTab} />
 
             {activeTab === 'explanation' ? (
-              <LessonExplanationPanel lesson={selectedLesson} onOpenPractice={openPracticeFromExplanation} />
+              <LessonExplanationPanel lesson={selectedLesson} relatedLessons={relatedLessons} onOpenPractice={openPracticeFromExplanation} onSelectLesson={selectLesson} />
             ) : (
               <Suspense fallback={<div className="lesson-card">실습 환경을 준비하고 있어요...</div>}>
                 <LessonPracticePanel key={`${selectedLesson.id}:${practiceSeed?.id ?? 'default'}`} lesson={selectedLesson} practiceSeed={practiceSeed} />
@@ -141,13 +142,90 @@ function readActiveTab(tabFromUrl: string | null, tabFromStorage: LessonTabId | 
   return tabFromStorage ?? 'explanation'
 }
 
-function groupLessonsByCategory(lessonsToGroup: typeof lessons) {
-  const orderedCategories: LessonCategory[] = ['getting-started', 'html', 'css', 'javascript']
+type SidebarCollection = {
+  id: SidebarCollectionId
+  label: string
+  description: string
+  sections: Array<{
+    id: string
+    label: string
+    lessons: Lesson[]
+  }>
+}
 
-  return orderedCategories
-    .map((category) => ({
-      label: lessonCategoryLabels[category],
-      lessons: lessonsToGroup.filter((lesson) => lesson.category === category),
-    }))
-    .filter((group) => group.lessons.length > 0)
+type SidebarCollectionId = 'course' | 'html-reference' | 'css-reference' | 'javascript-reference'
+
+function groupLessonsForSidebar(lessonsToGroup: Lesson[]): SidebarCollection[] {
+  const orderedCollections: SidebarCollectionId[] = ['course', 'html-reference', 'css-reference', 'javascript-reference']
+
+  const collections = orderedCollections.map((collectionId) => {
+      const collectionLessons = lessonsToGroup.filter((lesson) => getCollectionId(lesson) === collectionId)
+
+      if (collectionLessons.length === 0) {
+        return null
+      }
+
+      const sections = new Map<string, SidebarCollection['sections'][number]>()
+
+      collectionLessons.forEach((lesson) => {
+        if (!sections.has(lesson.group.id)) {
+          sections.set(lesson.group.id, {
+            id: lesson.group.id,
+            label: lesson.group.label,
+            lessons: [],
+          })
+        }
+
+        sections.get(lesson.group.id)?.lessons.push(lesson)
+      })
+
+      return {
+        id: collectionId,
+        label: getCollectionLabel(collectionId, collectionLessons[0]),
+        description: getCollectionDescription(collectionId),
+        sections: [...sections.values()],
+      }
+    })
+
+  return collections.filter((collection): collection is SidebarCollection => collection !== null)
+}
+
+function getCollectionId(lesson: Pick<Lesson, 'track' | 'domain'>): SidebarCollectionId {
+  if (lesson.track === 'course') {
+    return 'course'
+  }
+
+  return `${lesson.domain}-reference` as SidebarCollectionId
+}
+
+function getCollectionLabel(collectionId: SidebarCollectionId, firstLesson: Lesson) {
+  if (collectionId === 'course') {
+    return lessonTrackLabels.course
+  }
+
+  return `${lessonDomainLabels[firstLesson.domain]} 레퍼런스`
+}
+
+function getCollectionDescription(collectionId: SidebarCollectionId) {
+  if (collectionId === 'course') {
+    return '순서대로 따라가며 기본기를 쌓는 경로'
+  }
+
+  if (collectionId === 'html-reference') {
+    return '문서 구조와 태그 카테고리를 찾아보는 사전'
+  }
+
+  if (collectionId === 'css-reference') {
+    return '선택자, 속성군, 레이아웃 패턴을 찾아보는 사전'
+  }
+
+  return '언어, DOM, 비동기, 브라우저 API를 찾아보는 사전'
+}
+
+function resolveRelatedLessons(lesson: Lesson) {
+  const resolvedLessons = lesson.relatedLessonIds
+    .map((relatedLessonId) => getLessonById(relatedLessonId))
+    .filter((relatedLesson): relatedLesson is Lesson => relatedLesson !== undefined && relatedLesson.id !== lesson.id)
+
+  return resolvedLessons.filter((relatedLesson, index) => resolvedLessons.findIndex((candidate) => candidate.id === relatedLesson.id) === index)
 }

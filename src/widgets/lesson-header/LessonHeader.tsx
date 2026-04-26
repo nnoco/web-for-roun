@@ -1,5 +1,5 @@
 import type { Lesson } from '../../entities/lesson/model/lesson'
-import { lessonCategoryLabels } from '../../entities/lesson/model/lesson'
+import { getLessonCollectionLabel } from '../../entities/lesson/model/lesson'
 
 type LessonHeaderProps = {
   currentLesson: Lesson
@@ -22,9 +22,9 @@ export function LessonHeader({
     <header className="lesson-header">
       <div className="topbar">
         <div>
-          <p className="topbar__eyebrow">{lessonCategoryLabels[currentLesson.category]}</p>
+          <p className="topbar__eyebrow">{getLessonCollectionLabel(currentLesson)}</p>
           <p className="topbar__breadcrumb">
-            {lessonIndex + 1} / {totalLessons} · {currentLesson.title}
+            {currentLesson.group.label} · {lessonIndex + 1} / {totalLessons}
           </p>
         </div>
         <p className="topbar__progress">예상 시간 {currentLesson.durationMinutes}분</p>
